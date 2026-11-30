@@ -215,6 +215,7 @@ public final class MusicScreens {
     public static final class Songs extends ListScreen {
         public Songs() {
             super("Songs", LIBRARY, 44f);
+            letterJump = true;
             emptyTitle = "No songs yet";
             emptySub = "Copy music to the Y1 over USB";
         }
@@ -238,6 +239,7 @@ public final class MusicScreens {
         Groups(String title, int kind) {
             super(title, LIBRARY, kind == ALBUMS ? 52f : 44f);
             this.kind = kind;
+            letterJump = kind != PLAYLISTS;
             emptyTitle = "Nothing here yet";
             emptySub = kind == PLAYLISTS ? "Playlists you make appear here" : "Copy music to the Y1 over USB";
         }
