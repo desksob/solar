@@ -142,6 +142,12 @@ public final class MusicScreens {
             }));
             r.add(new Row(Icons.MUSIC, "Songs").chevron().on(push(new Songs())));
             r.add(new Row(Icons.STAR, "Genres").chevron().on(push(new Groups("Genres", Groups.GENRES))));
+            r.add(new Row(Icons.SEARCH, "Browse by letter").chevron().on(new Runnable() {
+                @Override
+                public void run() {
+                    shell.push(new ByLetter());
+                }
+            }));
             r.add(new Row(Icons.FOLDER, "Folders").chevron().on(new Runnable() {
                 @Override
                 public void run() {
@@ -213,16 +219,27 @@ public final class MusicScreens {
     // ---- C6 · Songs ----
 
     public static final class Songs extends ListScreen {
+        private final char letter; // 0 = all songs
+
         public Songs() {
-            super("Songs", LIBRARY, 44f);
-            letterJump = true;
-            emptyTitle = "No songs yet";
-            emptySub = "Copy music to the Y1 over USB";
+            this((char) 0);
+        }
+
+        Songs(char letter) {
+            super(letter == 0 ? "Songs" : "Songs · " + letter, LIBRARY, 44f);
+            this.letter = letter;
+            emptyTitle = letter == 0 ? "No songs yet" : "No songs under " + letter;
+            emptySub = letter == 0 ? "Copy music to the Y1 over USB" : "";
         }
 
         @Override
         public void onShow() {
             List<Track> all = lib().songs();
+            if (letter != 0) {
+                List<Track> some = new ArrayList<Track>();
+                for (Track t : all) if (letterOf(t.title) == letter) some.add(t);
+                all = some;
+            }
             List<Row> r = new ArrayList<Row>();
             for (int i = 0; i < all.size(); i++) r.add(songRow(shell, all, i));
             scanningState(this);
@@ -235,22 +252,35 @@ public final class MusicScreens {
     public static final class Groups extends ListScreen {
         static final int ARTISTS = 0, ALBUMS = 1, GENRES = 2, PLAYLISTS = 3;
         private final int kind;
+        private final char letter; // 0 = everything
 
         Groups(String title, int kind) {
-            super(title, LIBRARY, kind == ALBUMS ? 52f : 44f);
+            this(title, kind, (char) 0);
+        }
+
+        Groups(String title, int kind, char letter) {
+            super(letter == 0 ? title : title + " · " + letter, LIBRARY, kind == ALBUMS ? 52f : 44f);
             this.kind = kind;
-            letterJump = kind != PLAYLISTS;
+            this.letter = letter;
             emptyTitle = "Nothing here yet";
             emptySub = kind == PLAYLISTS ? "Playlists you make appear here" : "Copy music to the Y1 over USB";
         }
 
-        private List<Library.Group> source() {
+        static List<Library.Group> all(int kind) {
             switch (kind) {
                 case ARTISTS: return lib().artists();
                 case ALBUMS: return lib().albums();
                 case GENRES: return lib().genres();
                 default: return lib().playlists();
             }
+        }
+
+        private List<Library.Group> source() {
+            List<Library.Group> all = all(kind);
+            if (letter == 0) return all;
+            List<Library.Group> some = new ArrayList<Library.Group>();
+            for (Library.Group g : all) if (letterOf(g.name) == letter) some.add(g);
+            return some;
         }
 
         @Override
@@ -305,6 +335,83 @@ public final class MusicScreens {
             for (int i = 0; i < g.tracks.size(); i++) r.add(songRow(shell, g.tracks, i));
             setRows(r);
         }
+    }
+
+    // ---- Browse by letter: Artists / Albums / Songs / Genres → # A … Z → that letter ----
+
+    static final char[] LETTERS = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ".toCharArray();
+    static final int SONGS = -1;
+
+    public static final class ByLetter extends ListScreen {
+        public ByLetter() {
+            super("Browse by letter", BOXED, 32f);
+        }
+
+        @Override
+        public void onShow() {
+            List<Row> r = new ArrayList<Row>();
+            r.add(kindRow(Icons.PERSON, "Artists", Groups.ARTISTS));
+            r.add(kindRow(Icons.DISC, "Albums", Groups.ALBUMS));
+            r.add(kindRow(Icons.MUSIC, "Songs", SONGS));
+            r.add(kindRow(Icons.STAR, "Genres", Groups.GENRES));
+            setRows(r);
+        }
+
+        private Row kindRow(int icon, final String name, final int kind) {
+            return new Row(icon, name).chevron().on(new Runnable() {
+                @Override
+                public void run() {
+                    shell.push(new Letters(name, kind));
+                }
+            });
+        }
+    }
+
+    /** Every letter, # to Z, with how many artists / albums / songs / genres start with it. */
+    public static final class Letters extends ListScreen {
+        private final String name;
+        private final int kind;
+
+        Letters(String name, int kind) {
+            super(name + " by letter", BOXED, 32f);
+            this.name = name;
+            this.kind = kind;
+        }
+
+        @Override
+        public void onShow() {
+            int[] count = new int[LETTERS.length];
+            if (kind == SONGS) {
+                for (Track t : lib().songs()) count[slot(letterOf(t.title))]++;
+            } else {
+                for (Library.Group g : Groups.all(kind)) count[slot(letterOf(g.name))]++;
+            }
+            String unit = name.toLowerCase(Locale.US);
+            List<Row> r = new ArrayList<Row>();
+            for (int i = 0; i < LETTERS.length; i++) {
+                final char l = LETTERS[i];
+                int n = count[i];
+                Row row = new Row(0, String.valueOf(l)).value(n == 0 ? "None" : n + " " + (n == 1 ? unit.substring(0, unit.length() - 1) : unit));
+                row.chevron();
+                row.on(new Runnable() {
+                    @Override
+                    public void run() {
+                        shell.push(kind == SONGS ? new Songs(l) : new Groups(name, kind, l));
+                    }
+                });
+                r.add(row);
+            }
+            scanningState(this);
+            setRows(r);
+        }
+
+        private static int slot(char l) {
+            return l == '#' ? 0 : l - 'A' + 1;
+        }
+    }
+
+    static char letterOf(String s) {
+        return ListScreen.letterOf(s);
     }
 
     // ---- C5 · Album ----

@@ -66,16 +66,6 @@ public class ListScreen extends Screen {
             redraw();
         }
     };
-    /** Library lists: Prev/Next jump a letter, and the letter shows big while you move fast. */
-    protected boolean letterJump = false;
-    private long badgeUntil, lastMove;
-    private static final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable hideBadge = new Runnable() {
-        @Override
-        public void run() {
-            redraw();
-        }
-    };
     private float drawnY;  // where the last draw put row `top`, for taps
     private int drawnEnd;
 
@@ -97,12 +87,6 @@ public class ListScreen extends Screen {
     public String sectionRight() {
         if (!showCount || rows.isEmpty()) return "";
         return (selected + 1) + " / " + rows.size();
-    }
-
-    @Override
-    public String[][] hints() {
-        if (!letterJump) return super.hints();
-        return new String[][]{{"Wheel", "Move"}, {"Prev/Next", "Letter"}, {"Center", "Select"}};
     }
 
     @Override
@@ -161,14 +145,6 @@ public class ListScreen extends Screen {
             if (style == BOXED) drawBoxed(c, d, r, y, i == selected);
             else drawLibrary(c, d, r, y, i == selected);
             y += step();
-        }
-        if (letterJump && android.os.SystemClock.uptimeMillis() < badgeUntil) {
-            Row cur = current();
-            if (cur != null) {
-                float bs = 88f, bx = Draw.W / 2f - bs / 2f, by = (t + b) / 2f - bs / 2f;
-                d.fill(c, bx, by, bx + bs, by + bs, d.ink);
-                d.centered(c, String.valueOf(letterOf(cur.label)), Draw.W / 2f, by + bs / 2f + 18f, d.semi, 52f, d.bg, 0f);
-            }
         }
         // Scroll bar: 3px, just right of the list box (design: right -9px).
         if (rows.size() > vis) {
@@ -255,6 +231,21 @@ public class ListScreen extends Screen {
         return true;
     }
 
+    /** The index letter for a label: A–Z (accents folded), or # for numbers and symbols. */
+    public static char letterOf(String label) {
+        String l = label == null ? "" : label.trim();
+        if (l.length() == 0) return '#';
+        char ch = l.charAt(0);
+        if (ch < 128) {
+            ch = Character.toUpperCase(ch);
+            return ch >= 'A' && ch <= 'Z' ? ch : '#';
+        }
+        if (!Character.isLetter(ch)) return '#';
+        String base = java.text.Normalizer.normalize(String.valueOf(ch), java.text.Normalizer.Form.NFD);
+        ch = Character.toUpperCase(base.charAt(0));
+        return ch >= 'A' && ch <= 'Z' ? ch : '#';
+    }
+
     @Override
     public boolean onTap(float x, float y) {
         if (y < drawnY) return false;
@@ -264,66 +255,14 @@ public class ListScreen extends Screen {
         return true;
     }
 
-    /** The index letter for a label: A–Z (accents folded), or # for numbers and symbols. */
-    public static char letterOf(String label) {
-        String l = label == null ? "" : label.trim();
-        if (l.length() == 0) return '#';
-        char ch = l.charAt(0);
-        if (!Character.isLetter(ch)) return '#';
-        String base = java.text.Normalizer.normalize(String.valueOf(ch), java.text.Normalizer.Form.NFD);
-        ch = Character.toUpperCase(base.charAt(0));
-        return ch >= 'A' && ch <= 'Z' ? ch : '#';
-    }
-
-    private void showBadge(long ms) {
-        badgeUntil = android.os.SystemClock.uptimeMillis() + ms;
-        ui.removeCallbacks(hideBadge);
-        ui.postDelayed(hideBadge, ms + 30);
-    }
-
-    /** Next: first row of the next letter. Prev: start of this letter, or of the one before. */
-    private void jumpLetter(boolean forward) {
-        if (rows.isEmpty()) return;
-        char cur = letterOf(rows.get(selected).label);
-        int i = selected;
-        if (forward) {
-            while (i < rows.size() && letterOf(rows.get(i).label) == cur) i++;
-            if (i >= rows.size()) i = rows.size() - 1;
-        } else {
-            while (i > 0 && letterOf(rows.get(i - 1).label) == cur) i--;
-            if (i == selected && i > 0) {
-                char prev = letterOf(rows.get(i - 1).label);
-                i--;
-                while (i > 0 && letterOf(rows.get(i - 1).label) == prev) i--;
-            }
-        }
-        selected = i;
-        top = Math.max(0, i); // put the letter's first row at the top of the list
-        showBadge(900);
-        redraw();
-    }
-
-    /** A quick spin of the wheel shows the letter you're passing through. */
-    private void moved() {
-        if (!letterJump) return;
-        long now = android.os.SystemClock.uptimeMillis();
-        if (now - lastMove < 120) showBadge(600);
-        lastMove = now;
-    }
-
     @Override
     public boolean onKey(Key k) {
         switch (k) {
             case UP:
-                if (selected > 0) { selected--; moved(); redraw(); }
+                if (selected > 0) { selected--; redraw(); }
                 return true;
             case DOWN:
-                if (selected < rows.size() - 1) { selected++; moved(); redraw(); }
-                return true;
-            case NEXT:
-            case PREV:
-                if (!letterJump || rows.isEmpty()) return false;
-                jumpLetter(k == Key.NEXT);
+                if (selected < rows.size() - 1) { selected++; redraw(); }
                 return true;
             case CENTER: {
                 Row r = current();
