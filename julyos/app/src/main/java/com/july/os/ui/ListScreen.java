@@ -28,6 +28,7 @@ public class ListScreen extends Screen {
         public String lead;         // library lead column, e.g. NOW / NEXT / 2
         public boolean leadStrong;  // "NOW" row drawn as the current item
         public Bitmap thumb;        // library 44px thumbnail
+        public com.july.os.media.Track art; // album cover fetched while the row is on screen
         public boolean thumbSlot;   // reserve the thumbnail square even without art
         public Runnable onSelect;
         public Runnable onLong;
@@ -59,6 +60,12 @@ public class ListScreen extends Screen {
     protected String emptySub = "";
     protected boolean showCount = true;
     protected boolean nextStrip = false; // menus (Home, Music, Settings) turn it on
+    private final com.july.os.media.Art.Callback artCb = new com.july.os.media.Art.Callback() {
+        @Override
+        public void onArt() {
+            redraw();
+        }
+    };
     private float drawnY;  // where the last draw put row `top`, for taps
     private int drawnEnd;
 
@@ -196,9 +203,12 @@ public class ListScreen extends Screen {
             d.text(c, r.lead, x, Draw.mid(y, rowH, 10f), d.med, 10f, sub, 0f);
             x += 20f + 12f;
         }
-        if (r.thumb != null || r.thumbSlot) {
+        // Covers are asked for only for rows on screen, so a big library never decodes them all.
+        Bitmap thumb = r.thumb != null ? r.thumb
+                : r.art != null ? com.july.os.JulyApp.get().art().get(r.art, 44, artCb) : null;
+        if (thumb != null || r.thumbSlot) {
             float ts = rowH - 8f;
-            if (r.thumb != null) d.image(c, r.thumb, x, y + 4f, x + ts, y + 4f + ts);
+            if (thumb != null) d.image(c, thumb, x, y + 4f, x + ts, y + 4f + ts);
             else d.fill(c, x, y + 4f, x + ts, y + 4f + ts, filled ? Draw.alpha(d.bg, 0.2f) : d.hair);
             x += ts + 12f;
         }

@@ -231,7 +231,7 @@ public final class MusicScreens {
 
     // ---- C3 / C4 / C7 / C8 · artists, albums, genres, playlists ----
 
-    public static final class Groups extends ListScreen implements Art.Callback {
+    public static final class Groups extends ListScreen {
         static final int ARTISTS = 0, ALBUMS = 1, GENRES = 2, PLAYLISTS = 3;
         private final int kind;
 
@@ -262,7 +262,7 @@ public final class MusicScreens {
                     row.sub(g.extra);
                     row.value(songs);
                     row.thumbSlot = true;
-                    row.thumb = g.tracks.isEmpty() ? null : JulyApp.get().art().get(g.tracks.get(0), 44, this);
+                    row.art = g.tracks.isEmpty() ? null : g.tracks.get(0);
                 } else if (kind == ARTISTS) {
                     row.sub(albumCount(g) + " · " + songs);
                 } else {
@@ -285,11 +285,6 @@ public final class MusicScreens {
             java.util.Set<Long> ids = new java.util.HashSet<Long>();
             for (Track t : g.tracks) ids.add(t.albumId);
             return ids.size() + (ids.size() == 1 ? " album" : " albums");
-        }
-
-        @Override
-        public void onArt() {
-            onShow();
         }
     }
 

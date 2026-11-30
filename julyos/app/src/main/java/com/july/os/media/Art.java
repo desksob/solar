@@ -32,7 +32,11 @@ public final class Art {
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
     private final Set<String> loading = new HashSet<String>();
     private final Set<String> missing = new HashSet<String>();
-    private final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>(4 * 1024 * 1024) {
+    private volatile boolean noMediaDb; // this ROM has no media provider: don't ask for each cover
+    // An eighth of the heap (at least 4 MB): enough for a screen of covers plus Cover Flow's shelf,
+    // so what's on screen never pushes itself out and gets decoded again in a loop.
+    private final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>(
+            (int) Math.max(4L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 8)) {
         @Override
         protected int sizeOf(String k, Bitmap b) {
             return b.getRowBytes() * b.getHeight();
@@ -46,7 +50,8 @@ public final class Art {
     /** Cover for a track at roughly {@code px} pixels, or null while it loads / when there is none. */
     public Bitmap get(final Track t, final int px, final Callback cb) {
         if (t == null) return null;
-        final String key = t.albumId + ":" + (px > 120 ? "L" : "S");
+        final int target = px <= 60 ? 96 : px <= 180 ? 200 : 300;
+        final String key = t.albumId + ":" + target;
         Bitmap b = cache.get(key);
         if (b != null) return b;
         synchronized (loading) {
@@ -56,7 +61,7 @@ public final class Art {
         pool.execute(new Runnable() {
             @Override
             public void run() {
-                Bitmap out = decode(t, px > 120 ? 300 : 96);
+                Bitmap out = decode(t, target);
                 synchronized (loading) {
                     loading.remove(key);
                     if (out == null) missing.add(key);
@@ -103,7 +108,12 @@ public final class Art {
     private Bitmap decode(Track t, int target) {
         byte[] bytes = null;
         InputStream in = null;
-        try {
+        if (!noMediaDb) {
+            android.content.ContentProviderClient pc = app.getContentResolver().acquireContentProviderClient(ALBUM_ART);
+            if (pc == null) noMediaDb = true;
+            else pc.release();
+        }
+        if (!noMediaDb) try {
             in = app.getContentResolver().openInputStream(ContentUris.withAppendedId(ALBUM_ART, t.albumId));
             if (in != null) {
                 java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
@@ -136,6 +146,14 @@ public final class Art {
         o = new BitmapFactory.Options();
         o.inSampleSize = s;
         o.inPreferredConfig = Bitmap.Config.RGB_565;
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+        Bitmap b = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+        // Sampling only halves, so a 1000px cover lands at 500px: scale to the size it's shown at.
+        if (b != null && Math.max(b.getWidth(), b.getHeight()) > target * 5 / 4) {
+            float k = (float) target / Math.max(b.getWidth(), b.getHeight());
+            Bitmap sc = Bitmap.createScaledBitmap(b, Math.max(1, Math.round(b.getWidth() * k)), Math.max(1, Math.round(b.getHeight() * k)), true);
+            if (sc != b) b.recycle();
+            b = sc;
+        }
+        return b;
     }
 }
